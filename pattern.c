@@ -2,6 +2,7 @@
 #include "bitops.h"
 #include "common.h"
 #include <stdlib.h>
+#include <stdbool.h>
 #include <string.h>
 #include <unistd.h>
 #include <assert.h>
@@ -11,6 +12,12 @@
 
 #include <stdio.h>
 #include <inttypes.h>
+
+struct match {
+    double ratio;
+    off_t off;
+    size_t len;
+};
 
 static size_t cache_line_size(void)
 {
@@ -84,6 +91,46 @@ static double calc_ratio(const void *data,
     return (double)varying_bits / (double)pattern_bits;
 }
 
+/**
+ * Check if match "a" is better than the match "b".
+ */
+static bool match_is_better(struct match a, struct match b)
+{
+    if (a.ratio != b.ratio)
+        return a.ratio < b.ratio;
+
+    if (a.off != b.off)
+        return a.off < b.off;
+
+    return a.len < b.len;
+}
+
+static void pattern_scan_one(const void *data,
+                             size_t data_size,
+                             off_t off,
+                             size_t size,
+                             void *mask_buf,
+                             struct match *best)
+{
+    uintptr_t data_addr = (uintptr_t)(data + off);
+    off_t data_align = data_addr & (cache_line_size() - 1);
+    /* Make mask ptr misaligned the same way as the data */
+    void *mask = mask_buf + data_align;
+
+    double ratio = calc_ratio(data + off, data_size - off, size, mask);
+
+    struct match candidate = {
+        .ratio = ratio,
+        .off = off,
+        .len = size,
+    };
+
+    // printf("ratio(%zu, %zu): %f\n", (size_t)off, size, ratio);
+
+    if (match_is_better(candidate, *best))
+        *best = candidate;
+}
+
 struct pattern *pattern_find(const void *data,
                              size_t data_size,
                              struct pattern_search_params *p)
@@ -102,29 +149,21 @@ struct pattern *pattern_find(const void *data,
 
     uintptr_t data_addr;
     off_t data_align;
-    double min_ratio = 1.0;
     struct pattern *pattern = pattern_new(p->size_max);
+    struct match best_match = {
+        .ratio = 1.0,
+        .off = 0,
+        .len = 0
+    };
 
     for (off_t off = p->off_min; off <= p->off_max; off += p->off_step) {
-        data_addr = (uintptr_t)(data + off);
-        data_align = data_addr & (cache_line_size() - 1);
-        /* Make mask ptr misaligned the same way as the data */
-        pattern->mask = pattern->buf + data_align;
-
         for (size_t size = p->size_min; size <= p->size_max; size += p->size_step) {
-            double ratio;
-
-            ratio = calc_ratio(data + off, data_size - off,
-                               size, pattern->mask);
-
-            // printf("ratio(%zu, %zu): %f\n", (size_t)off, size, ratio);
-            if (ratio < min_ratio) {
-                min_ratio = ratio;
-                pattern->off = off;
-                pattern->len = size;
-            }
+            pattern_scan_one(data, data_size, off, size, pattern->buf, &best_match);
         }
     }
+
+    pattern->off = best_match.off;
+    pattern->len = best_match.len;
 
     data_addr = (uintptr_t)(data + pattern->off);
     data_align = data_addr & (cache_line_size() - 1);
