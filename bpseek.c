@@ -224,5 +224,7 @@ int main(int argc, char *argv[])
 
     printf("pattern length: %zu\n", pattern->len);
 
+    pattern_free(pattern);
+
     return 0;
 }
