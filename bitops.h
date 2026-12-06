@@ -7,7 +7,7 @@
 static void accumulate_xor_bufs8(const void *buf1,
                                  const void *buf2,
                                  size_t len,
-                                 void *acc)
+                                 void *restrict acc)
 {
     const uint8_t *_buf1 = buf1;
     const uint8_t *_buf2 = buf2;
@@ -20,7 +20,7 @@ static void accumulate_xor_bufs8(const void *buf1,
 static void accumulate_xor_bufs64(const void *buf1,
                                   const void *buf2,
                                   size_t len,
-                                  void *acc)
+                                  void *restrict acc)
 {
     const size_t align_bytes = 8;
     const uintptr_t alignment = align_bytes - (uintptr_t)buf1 % align_bytes;
@@ -45,7 +45,7 @@ static void accumulate_xor_bufs64(const void *buf1,
 _maybe_unused
 static void accumulate_xor_bufs(const void *buf1,
                                 const void *buf2,
-                                size_t len, void *acc)
+                                size_t len, void *restrict acc)
 {
     uintptr_t buf1_alignment = (uintptr_t)buf1 % 8;
     uintptr_t buf2_alignment = (uintptr_t)buf2 % 8;
