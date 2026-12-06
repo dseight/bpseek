@@ -9,6 +9,10 @@
 #include "pattern.h"
 #include "hex.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif /* _OPENMP */
+
 enum UseColor {
     UseColorNever,
     UseColorAlways,
@@ -32,6 +36,9 @@ static void usage(void)
         "  --offset-min MIN, -M MIN      min offset to search from (default: 0)\n"
         "  --offset-max MAX, -X MAX      max offset to search from (default: 4096)\n"
         "  --offset-step STEP, -S STEP   step between offsets (default: 1)\n"
+#ifdef _OPENMP
+        "  --jobs JOBS, -j JOBS          number of jobs (defaults to the number of cores)\n"
+#endif /* _OPENMP */
         "  --color COLOR                 auto, always, never (default: auto)\n"
         "  --style STYLE                 unicode, ascii, none (default: unicode)\n"
         "  --ff, -f                      treat 0xff as \"empty\" data instead of 0x00\n"
@@ -46,6 +53,9 @@ static struct option longopts[] = {
     { "offset-min",     required_argument,  NULL,  'M' },
     { "offset-max",     required_argument,  NULL,  'X' },
     { "offset-step",    required_argument,  NULL,  'S' },
+#ifdef _OPENMP
+    { "jobs",           required_argument,  NULL,  'j' },
+#endif /* _OPENMP */
     { "color",          required_argument,  NULL,  'c' },
     { "style",          required_argument,  NULL,  'y' },
     { "ff",             no_argument,        NULL,  'f' },
@@ -71,8 +81,14 @@ int main(int argc, char *argv[])
     struct stat st;
     struct pattern *pattern;
 
+#ifdef _OPENMP
+#  define JOBS_OPT "j"
+#else
+#  define JOBS_OPT ""
+#endif /* _OPENMP */
+
     while (1) {
-        c = getopt_long(argc, argv, "m:x:s:M:X:S:c:y:fh", longopts, NULL);
+        c = getopt_long(argc, argv, "m:x:s:M:X:S:c:y:fh" JOBS_OPT, longopts, NULL);
 
         if (c == -1)
             break;
@@ -130,6 +146,16 @@ int main(int argc, char *argv[])
             }
             params.off_step = val;
             break;
+#ifdef _OPENMP
+        case 'j':
+            val = strtoul(optarg, &p, 0);
+            if (*optarg == '\0' || *p != '\0') {
+                fprintf(stderr, "Invalid value for --jobs/-j option\n");
+                exit(1);
+            }
+            omp_set_num_threads(val);
+            break;
+#endif /* _OPENMP */
         case 'c':
             if (!strcmp(optarg, "never")) {
                 use_color = UseColorNever;

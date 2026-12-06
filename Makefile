@@ -12,6 +12,13 @@ CFLAGS += -Werror=implicit-function-declaration
 CFLAGS += -Werror=strict-prototypes
 CFLAGS += $(DGFLAGS)
 
+WITH_OPENMP ?= $(shell $(CC) -fopenmp -x c -E /dev/null >/dev/null 2>&1 && echo 1)
+
+ifeq ($(WITH_OPENMP),1)
+  CFLAGS += -fopenmp
+  LDFLAGS += -fopenmp
+endif
+
 all: bpseek bpgen benchmark test
 
 bpseek: bpseek.o pattern.o hex.o

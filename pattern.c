@@ -13,6 +13,10 @@
 #include <stdio.h>
 #include <inttypes.h>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif /* _OPENMP */
+
 struct match {
     double ratio;
     off_t off;
@@ -156,11 +160,37 @@ struct pattern *pattern_find(const void *data,
         .len = 0
     };
 
+#ifdef _OPENMP
+    size_t nthreads = omp_get_max_threads();
+    size_t thread_buf_size = p->size_max + 2 * cache_line_size();
+    _autofree void *buf = calloc(nthreads, thread_buf_size);
+    /* deliberately don't check for NULL -- what can we do here anyway?? */
+
+    #pragma omp parallel
+    {
+        struct match match = { 1.0, 0, 0 };
+        void *mask_buf = buf + omp_get_thread_num() * thread_buf_size;
+
+        #pragma omp for schedule(dynamic)
+        for (off_t off = p->off_min; off <= p->off_max; off += p->off_step) {
+            for (size_t size = p->size_min; size <= p->size_max; size += p->size_step) {
+                pattern_scan_one(data, data_size, off, size, mask_buf, &match);
+            }
+        }
+
+        #pragma omp critical
+        {
+            if (match_is_better(match, best_match))
+                best_match = match;
+        }
+    }
+#else
     for (off_t off = p->off_min; off <= p->off_max; off += p->off_step) {
         for (size_t size = p->size_min; size <= p->size_max; size += p->size_step) {
             pattern_scan_one(data, data_size, off, size, pattern->buf, &best_match);
         }
     }
+#endif /* _OPENMP */
 
     pattern->off = best_match.off;
     pattern->len = best_match.len;
